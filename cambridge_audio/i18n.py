@@ -655,6 +655,46 @@ RUSSIAN.update(
     }
 )
 
+RUSSIAN.update(
+    {
+        "Choose two different note fields.": "Выберите два разных поля заметки.",
+        "Audio field already filled": "Аудиополе уже заполнено",
+        "Invalid Anki export header.": "Неверный заголовок экспорта Anki.",
+        "Invalid UTF-8 or TSV near line {line}.": "Ошибка UTF-8 или TSV около строки {line}.",
+        "The Anki export has no notes.": "В экспорте Anki нет заметок.",
+        "Cannot determine the note fields from this Anki export.": (
+            "Не удалось определить поля заметок по экспорту Anki."
+        ),
+        "Export notes of a single type from Anki.": "Экспортируйте из Anki заметки одного типа.",
+        "Expected {count} columns": "Ожидается столбцов: {count}",
+        "Invalid GUID": "Неверный GUID",
+        "Duplicate GUID": "Повторяющийся GUID",
+        "Export Notes in Plain Text with unique identifiers (GUIDs).": (
+            "Выберите «Заметки в текстовом файле» и включите уникальные идентификаторы (GUID)."
+        ),
+        "Export from Anki with HTML and media references included.": (
+            "Включите HTML и ссылки на медиа при экспорте из Anki."
+        ),
+        "Add audio to Anki notes": "Добавление аудио в заметки Anki",
+        "Field {number}": "Поле {number}",
+        "Audio field": "Аудиополе",
+        "Line": "Строка",
+        "Status": "Статус",
+        "Note fields": "Поля заметки",
+        "Skipped: {reason}": "Пропуск: {reason}",
+        "Will update": "Будет обновлена",
+        "Skip this note": "Пропустить заметку",
+        "Will update: {ready} · excluded from export: {skipped}": (
+            "Будут обновлены: {ready} · пропущено: {skipped}"
+        ),
+        "See IMPORT.txt to copy the MP3s and update your notes in Anki.": (
+            "Как скопировать MP3 и обновить заметки в Anki, описано в IMPORT.txt."
+        ),
+        "Update Anki notes...": "Обновить заметки Anki...",
+        "Open an Anki text export": "Открыть текстовый экспорт Anki",
+    }
+)
+
 # Language codes are BCP 47 tags; each catalogue maps the English message to its translation.
 LANGUAGES = {
     "en": "English",

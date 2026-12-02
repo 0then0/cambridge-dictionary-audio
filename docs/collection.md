@@ -287,6 +287,47 @@ and are updated for the current operation. Explanations follow the interface
 language; the original diagnostic is shown unchanged. The CLI prints the
 diagnostic directly.
 
+## Add pronunciation to existing Anki notes
+
+1. In Anki **Browse**, select notes of one type with separate word and audio
+   fields. Export them as **Notes in Plain Text**. Enable **Include unique
+   identifier** and **Include HTML and media references**. Include tags to carry
+   their values through and include the note type to validate the selection and
+   identify the type on import.
+2. In the Cambridge Dictionary Audio desktop app, click **Update Anki notes...**
+   and open the export. Choose the word or phrase field and the audio field.
+   The field numbers follow the note type's field order, and the menu shows a
+   sample from each field.
+3. Choose a pronunciation filter and click **Search**. Select a row by line
+   number and GUID to see its fields. Choose a recording when there are several
+   meanings or pronunciations. **Will update** marks each row included in the
+   result. Rows with any content in the audio field, invalid or duplicate GUIDs,
+   or no selected recording are skipped.
+4. Click **Export** and choose a parent folder. Open the new
+   `cambridge-anki-update-…` folder. Copy the MP3s from `media/` directly into
+   the original profile's `collection.media` folder.
+5. In that profile, open `updates.tsv` directly in Anki's importer. Select the
+   original note type and deck. Confirm Tab separation, **Allow HTML in
+   fields**, **Existing notes** set to **Update**, and column 2 as the GUID.
+6. Under **Field Mapping**, map your audio field to **CDA: Import audio**.
+   If the first field is a different field, map it to **CDA: Keep existing value**.
+   Set the remaining fields and **Tags** to **Nothing**. Leave extra import
+   tags empty. The import summary should report zero added notes. If it
+   reports additions, undo the import and check the profile and mappings.
+
+The TSV keeps the other exported values for reference. With the mapping above,
+Anki updates the audio field and keeps the original values and tags in the
+collection, including content omitted from its text export. Import while the
+target audio fields are still empty.
+Existing cards retain their scheduling and review history when Anki matches
+the notes by GUID. Use a card template that plays the audio field and already
+generates the cards you study. Anki can generate an additional card if a
+template starts producing a front only after the audio field is filled.
+
+`IMPORT.txt` repeats the import steps. `SOURCES.txt` lists the Cambridge
+entry and MP3 URLs and the data-license notices.
+[Anki's GUID import documentation](https://docs.ankiweb.net/manual/importing/text-files#guid-column)
+
 ## Export to Anki
 
 In the desktop app, open **Export to Anki** and choose **Selected recording**,

@@ -6,7 +6,11 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
-No changes yet.
+### Added
+
+- Desktop **Update Anki notes...** adds Cambridge pronunciation to empty audio
+  fields in a native Anki text export. Preview each note by GUID, then export a
+  TSV and the MP3s for updating notes in their original profile.
 
 ## 1.3.0 (2026-11-25)
 

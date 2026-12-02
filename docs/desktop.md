@@ -60,6 +60,10 @@ selection of recordings as an `.apkg` deck. Use **Choose recordings...** to filt
 and review the entries for a selection. The current recording and whole collection
 can also be exported as a TSV folder. Reimporting an updated deck in Anki can
 update the same notes.
+
+**Update Anki notes...** fills empty audio fields using an Anki text export
+with GUIDs. See [Add pronunciation to existing Anki notes](collection.md#add-pronunciation-to-existing-anki-notes).
+
 **Back up / transfer collection** creates or imports a `.cda` archive, for example
 to move the collection to the mobile app. See [Export to Anki](collection.md#export-to-anki)
 and [Backups and transfer](collection.md#backups-and-transfer).

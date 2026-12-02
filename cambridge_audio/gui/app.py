@@ -75,6 +75,8 @@ from ..wikdict import (
     package_path,
     validate_package,
 )
+from .anki_notes import AnkiNotesDialog
+from .anki_text import read_anki_notes
 from .batch import BatchDialog
 from .dialogs import ChoiceDialog, ExportSelectionDialog
 from .preferences import PreferencesDialog
@@ -140,6 +142,7 @@ class MainWindow(QMainWindow):
         self._dictionary_worker = None
         self._dictionary_error = ""
         self._batch_dialog = None
+        self._anki_notes_dialog = None
         self._pending_selection = None
         self._lookup_entries = ()
         self._preview_cache = TemporaryDirectory(prefix="cambridge-preview-")
@@ -404,11 +407,13 @@ class MainWindow(QMainWindow):
         export_actions = QHBoxLayout()
         export_actions.setSpacing(8)
         self.export_button = QPushButton(self._t("Export to Anki"))
+        self.anki_notes_button = QPushButton()
         self.transfer_button = QPushButton(self._t("Back up / transfer collection"))
         export_actions.addWidget(self.export_button)
         export_actions.addWidget(self.transfer_button)
         export_actions.addStretch()
         collection_layout.addLayout(export_actions)
+        collection_layout.addWidget(self.anki_notes_button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(collection)
         layout.addStretch()
 
@@ -434,6 +439,7 @@ class MainWindow(QMainWindow):
         self.reset_translation_button.clicked.connect(self.reset_selected_translation)
         self.select_translation_button.clicked.connect(self.choose_translation_sense)
         self.export_button.clicked.connect(self.export_collection)
+        self.anki_notes_button.clicked.connect(self.open_anki_notes)
         self.transfer_button.clicked.connect(self.transfer_collection)
         self.variant_button.clicked.connect(lambda: self.start_download(choose_variant=True))
         self.meaning_list.currentRowChanged.connect(self._meaning_selected)
@@ -486,6 +492,7 @@ class MainWindow(QMainWindow):
             (self.select_translation_button, "Find translation"),
             (self.variant_button, "Choose meaning"),
             (self.export_button, "Export to Anki"),
+            (self.anki_notes_button, "Update Anki notes..."),
             (self.transfer_button, "Back up / transfer collection"),
         ):
             button.setText(self._t(title))
@@ -1002,6 +1009,49 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self.refresh_library(select=False)
 
+    @Slot()
+    def open_anki_notes(self):
+        if self._worker is not None or self._anki_notes_dialog is not None or self._closing:
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, self._t("Open an Anki text export"), "", "Anki (*.txt *.tsv)"
+        )
+        if not filename:
+            return
+        source = Path(filename)
+        try:
+            notes = read_anki_notes(source, self.language)
+        except ValueError as exc:
+            warning = QMessageBox(self)
+            warning.setIcon(QMessageBox.Icon.Warning)
+            warning.setWindowTitle(self._t("Open an Anki text export"))
+            warning.setTextFormat(Qt.TextFormat.PlainText)
+            warning.setText(str(exc))
+            warning.exec()
+            return
+        except OSError as exc:
+            self._status("Error: {error}", severity="error", error=exc)
+            return
+        self.player.stop()
+        dialog = AnkiNotesDialog(
+            self,
+            notes,
+            source,
+            language=self.language,
+            accent=self.accent,
+            collection_dir=self.output_dir,
+            cache_dir=Path(self._preview_cache.name),
+            play=self._play_preview,
+        )
+        self._anki_notes_dialog = dialog
+        dialog.finished.connect(self._anki_notes_closed)
+        dialog.show()
+
+    @Slot()
+    def _anki_notes_closed(self):
+        self.player.stop()
+        self._anki_notes_dialog = None
+
     def _export_bundle(self, destination):
         replace = False
         if destination.is_file() and not destination.is_symlink():
@@ -1256,6 +1306,7 @@ class MainWindow(QMainWindow):
         self._update_download_label()
         self.download_button.setEnabled(not busy and bool(self.word_edit.text().strip()))
         self.batch_button.setEnabled(not busy)
+        self.anki_notes_button.setEnabled(not busy)
         self.save_button.setEnabled(not busy)
         self.play_button.setEnabled(not busy and bool(self.recordings or self._current_choice()))
         self.redownload_button.setEnabled(not busy and bool(self.recordings))
@@ -1809,6 +1860,8 @@ class MainWindow(QMainWindow):
         self.hide()
         if self._batch_dialog is not None:
             self._batch_dialog.shutdown()
+        if self._anki_notes_dialog is not None:
+            self._anki_notes_dialog.shutdown()
         for worker in (self._worker, self._translation_worker, self._dictionary_worker):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()

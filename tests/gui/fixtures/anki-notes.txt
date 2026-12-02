@@ -1,0 +1,11 @@
+#separator:tab
+#html:true
+#guid column:1
+#notetype column:2
+#deck column:3
+#tags column:7
+"NpMM#o6yHv"	CDA GUID Acceptance	CDA GUID Acceptance	<b>lead</b>	"<span title=""quote"">metal</span>	A
+#one <img src=""diagram.png"">"		CDA-test role::metal
+AkU{waZOZ|	CDA GUID Acceptance	CDA GUID Acceptance	<b>lead</b>	<i>to guide</i>		CDA-test role::verb
+tWB<*i@Oxx	CDA GUID Acceptance	CDA GUID Acceptance	hello	Greeting [sound:existing.mp3]	[sound:existing.mp3]	CDA-test role::existing
+zHp$SQ[s%~	CDA GUID Acceptance	CDA GUID Acceptance	good morning	A greeting		CDA-test role::phrase

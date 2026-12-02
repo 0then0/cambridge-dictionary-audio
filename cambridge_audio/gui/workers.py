@@ -1,5 +1,6 @@
 """Background download, translation and dictionary installation tasks."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +15,13 @@ from ..dictionary import (
 )
 from ..errors import diagnostic_details
 from ..i18n import translate
-from ..library import SavedRecording, read_recording, save_metadata
+from ..library import (
+    SavedRecording,
+    read_recording,
+    read_valid_audio,
+    save_metadata,
+    scan_recordings,
+)
 from ..service import DownloadCancelled, Recording, download_recordings, preview_recording
 from ..translations import (
     persist_translation,
@@ -23,6 +30,7 @@ from ..translations import (
 from ..wikdict import (
     install_dictionary,
 )
+from .anki_text import export_anki_updates
 
 
 @dataclass(frozen=True)
@@ -187,6 +195,60 @@ class BatchSaveWorker(QThread):
                     self.saved.emit(self.generation, item.key, outcome, details)
         except DownloadCancelled:
             pass
+
+
+class AnkiUpdateWorker(QThread):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self, notes, fields, choices, destination, cache_dir, collection_dir, language, parent
+    ):
+        super().__init__(parent)
+        self.notes = notes
+        self.fields = fields
+        self.choices = choices.copy()
+        self.destination = destination
+        self.cache_dir = cache_dir
+        self.collection_dir = collection_dir
+        self.language = language
+
+    def _check_cancelled(self):
+        if self.isInterruptionRequested():
+            raise DownloadCancelled(translate("Download cancelled.", self.language))
+
+    def run(self):
+        try:
+            self._check_cancelled()
+            stored_audio = defaultdict(list)
+            for saved in scan_recordings(self.collection_dir):
+                record = saved.recording
+                if record.audio_url:
+                    stored_audio[record.audio_id].append(record)
+            with CambridgeClient(
+                language=self.language, check_cancelled=self._check_cancelled
+            ) as client:
+
+                def prepare_audio(choice):
+                    for record in stored_audio.get(choice.pronunciation.id, ()):
+                        if (content := read_valid_audio(record)) is not None:
+                            return content
+                    return preview_recording(client, choice, self.cache_dir).read_bytes()
+
+                output = export_anki_updates(
+                    self.notes,
+                    *self.fields,
+                    self.choices,
+                    self.destination,
+                    prepare_audio,
+                    check_cancelled=self._check_cancelled,
+                    language=self.language,
+                )
+            self.completed.emit(output)
+        except DownloadCancelled:
+            pass
+        except Exception as exc:
+            self.failed.emit(diagnostic_details(exc))
 
 
 class TranslationWorker(QThread):
