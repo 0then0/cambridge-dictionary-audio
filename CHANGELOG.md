@@ -6,6 +6,10 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
+No changes yet.
+
+## 1.4.0 (2026-12-02)
+
 ### Added
 
 - Desktop **Update Anki notes...** adds Cambridge pronunciation to empty audio
