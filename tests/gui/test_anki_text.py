@@ -8,9 +8,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from cambridge_audio.dictionary import dictionary_url, parse_entries, variants
-from cambridge_audio.gui.anki_text import export_anki_updates, read_anki_notes
-from tests.core.test_batch import LEAD
+pytest.importorskip("PySide6", reason="Install the gui group to run desktop tests")
+
+from cambridge_audio.dictionary import dictionary_url, parse_entries, variants  # noqa: E402
+from cambridge_audio.gui.anki_text import export_anki_updates, read_anki_notes  # noqa: E402
+from tests.core.test_batch import LEAD  # noqa: E402
 
 ANKI_EXPORT = Path(__file__).with_name("fixtures") / "anki-notes.txt"
 
