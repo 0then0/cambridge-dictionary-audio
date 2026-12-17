@@ -160,9 +160,19 @@ final class AppModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func report(_ error: Error) {
     let details = String(describing: error)
     let lower = details.lowercased()
+    let description = error.localizedDescription
     let message: String
-    if lower.contains("cancelled") { return }
-    if lower.contains("blocked") {
+    if description.hasPrefix("audio:") {
+      message = t(
+        "Audio is missing or damaged. Repair the saved recording.",
+        "Аудио отсутствует или повреждено. Восстановите запись.")
+    } else if description.hasPrefix("missing:") {
+      message = t(
+        "A recording is missing. Deselect it or start a new selection.",
+        "Запись не найдена. Снимите отметку или начните выбор заново.")
+    } else if lower.contains("cancelled") {
+      return
+    } else if lower.contains("blocked") {
       message = t(
         "Cambridge blocked the request. Try later.",
         "Cambridge заблокировал запрос. Повторите позже.")
@@ -466,11 +476,9 @@ final class AppModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
   }
   func export(_ kind: String, all: Bool) {
     let id = selected?.text("variant_id") ?? ""
-    perform {
-      let suffix = kind == "bundle" ? "cda" : kind == "apkg" ? "apkg" : "zip"
-      let file = URL(fileURLWithPath: self.engine.cachePath).appendingPathComponent(
-        "cambridge-\(UUID().uuidString).\(suffix)")
-      let ids = try encodeJSON(!all && !id.isEmpty ? [id] : [])
+    guard all || !id.isEmpty else { return }
+    exportFile(kind) { file in
+      let ids = try encodeJSON(all ? [] : [id])
       if kind == "bundle" {
         _ = try CollectionTransfer(engine: self.engine).exportBundle(destination: file.path)
       } else if kind == "apkg" {
@@ -478,7 +486,25 @@ final class AppModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
       } else {
         _ = try AnkiExporter(engine: self.engine).exportTsv(destination: file.path, idsJson: ids)
       }
-      DispatchQueue.main.async { self.shared = ShareFile(url: file) }
+    }
+  }
+  func exportSelectedApkg(_ selection: AnkiSelection) {
+    guard selection.count > 0, !busy else { return }
+    exportFile("apkg") { file in
+      _ = try AnkiExporter(engine: self.engine).exportSelectedApkg(
+        destination: file.path, selection: selection)
+    }
+  }
+  private func exportFile(_ kind: String, write: @escaping (URL) throws -> Void) {
+    perform {
+      let serial = self.operation
+      let suffix = kind == "bundle" ? "cda" : kind == "apkg" ? "apkg" : "zip"
+      let file = URL(fileURLWithPath: self.engine.cachePath).appendingPathComponent(
+        "cambridge-\(UUID().uuidString).\(suffix)")
+      try write(file)
+      DispatchQueue.main.async {
+        if serial == self.operation { self.shared = ShareFile(url: file) }
+      }
     }
   }
   func importFile(_ url: URL) {

@@ -74,10 +74,22 @@ saved and how an existing file with the same name is handled. Import previews ch
 and asks how to resolve conflicts before applying them. A retained backup protects the
 previous collection. The same format is supported by the desktop GUI and CLI.
 
-Export Anki material as an `.apkg` package, or as TSV with audio. Export does not
-require Anki to be installed on the phone. Import the exported package into Anki
-using its normal import controls. Keep the collection's permanent identities to
-update existing notes rather than creating duplicates.
+In **Collection**, tap **Select for Anki** and check the recordings you want.
+Use the definition and accent to distinguish variants of the same word. Search
+by word or definition to find more recordings. The count on **Share APKG**
+includes checked recordings hidden by the search. Tap a checked row to
+deselect it or **Cancel** to clear the selection.
+
+Tap **Share APKG** to send one `.apkg` with audio through the system share sheet.
+If a recording has been deleted, tap **Refresh**, then **Deselect missing
+recordings** to keep the other choices. For damaged audio, clear the search
+and deselect the recording, or cancel the selection and repair it before retrying.
+
+To export one meaning, open its details. To export the whole collection, use
+**Settings → Anki export**. Both also offer TSV with audio. You can export
+without installing Anki on the phone. Import the package into Anki using its
+normal import controls. Keep the collection's permanent identities to update
+existing notes on reimport.
 
 - [Collection and Anki guide](../collection.md)
 - [Portable storage and transfer format](storage.md)

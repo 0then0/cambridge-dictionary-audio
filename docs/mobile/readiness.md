@@ -77,6 +77,9 @@ with checksums and source/relink materials. Device installation requires the
 Python exporter, Kotlin core and Anki backend. It imports packages, creates real
 scheduler reviews, reimports changed contents, reopens the collection and checks
 that note/card identities, scheduling and review history are preserved.
+It also imports `selected.apkg` twice in a separate test profile. The package
+contains two of five recordings. The check verifies that only **bank** (UK)
+and **bay** (US) appear, each with its original MP3 and no duplicate cards.
 
 Use a Python interpreter compatible with the installed Anki backend and expose
 its `app_packages` directory through `PYTHONPATH`. The repository `.venv` supplies
@@ -88,7 +91,7 @@ PYTHONPATH="/path/to/Anki/app_packages" /path/to/anki-compatible-python \
   scripts/verify_mobile_anki.py /path/to/disposable-anki-check
 ```
 
-The script creates its own test profile and writes `anki-results.json`. Never
+The script creates its own test profiles and writes `anki-results.json`. Never
 point it at a personal Anki profile. `CDA_IOS_ACCEPTANCE_OUTPUT` can additionally
 save the iOS native test's `.cda` and `.apkg` outputs for inspection or a separate
 Anki import check. Anki's note and note-type update options still control how

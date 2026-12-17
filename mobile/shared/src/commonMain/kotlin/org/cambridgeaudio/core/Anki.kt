@@ -4,6 +4,25 @@ import kotlinx.serialization.json.*
 import okio.Path
 import okio.Path.Companion.toPath
 
+/** An immutable snapshot of the checked variants, independent of the visible search results. */
+class AnkiSelection private constructor(internal val ids: Set<String>) {
+    constructor() : this(emptySet())
+
+    val count
+        get() = ids.size
+
+    fun includes(variantId: String) = variantId in ids
+
+    fun toggled(variantId: String) =
+        AnkiSelection(if (includes(variantId)) ids - variantId else ids + variantId)
+
+    /** Offer this correction explicitly, using the full collection before search filtering. */
+    fun withoutMissing(availableIds: List<String>): AnkiSelection? {
+        val remaining = availableIds.filterTo(mutableSetOf()) { it in ids }
+        return if (remaining.size == count) null else AnkiSelection(remaining)
+    }
+}
+
 /** Legacy v11 APKG writer. SQLite and ZIP are platform APIs; identities are shared. */
 class AnkiExporter(private val engine: Engine) {
     private val storage
@@ -25,16 +44,22 @@ class AnkiExporter(private val engine: Engine) {
             "Source",
         )
 
-    private fun selected(idsJson: String): List<JsonObject> {
-        val ids =
+    private fun selected(idsJson: String) =
+        selected(
             json.parseToJsonElement(idsJson).jsonArray.map { it.jsonPrimitive.content }.toSet()
+        )
+
+    private fun selected(ids: Set<String>): List<JsonObject> {
         val all = storage.scan()
         val records = if (ids.isEmpty()) all else all.filter { it.text("variant_id") in ids }
-        if (records.isEmpty() || ids.isNotEmpty() && records.size != ids.size)
-            throw MobileError("missing", "No selected records")
+        if (ids.isNotEmpty() && records.size != ids.size) {
+            val missing = ids - records.map { it.text("variant_id") }.toSet()
+            throw MobileError("missing", "Missing variants: ${missing.joinToString()}")
+        }
+        if (records.isEmpty()) throw MobileError("missing", "No selected records")
         for (record in records) {
             if (!storage.valid(record))
-                throw MobileError("audio", "Missing/corrupt MP3: ${record.text("word")}")
+                throw MobileError("audio", "Missing/corrupt MP3: ${recordLabel(record)}")
             val translation = cachedTranslation(record)
             if (
                 translation != null &&
@@ -45,6 +70,10 @@ class AnkiExporter(private val engine: Engine) {
         }
         return records
     }
+
+    private fun recordLabel(record: JsonObject) =
+        "${record.text("word")} (${record.text("accent").uppercase()}) ${record.text("definition")}"
+            .trim()
 
     private fun source(record: JsonObject): String {
         val translation = cachedTranslation(record)
@@ -80,8 +109,21 @@ class AnkiExporter(private val engine: Engine) {
     }
 
     @Throws(Exception::class)
-    fun exportApkg(destination: String, idsJson: String = "[]"): String {
-        val records = selected(idsJson)
+    fun exportApkg(destination: String, idsJson: String = "[]"): String =
+        writeApkg(destination, selected(idsJson), validateAudio = false)
+
+    @Throws(Exception::class)
+    fun exportSelectedApkg(destination: String, selection: AnkiSelection): String {
+        // Only the original collection export treats an empty set as "all".
+        if (selection.count == 0) throw MobileError("missing", "No selected records")
+        return writeApkg(destination, selected(selection.ids), validateAudio = true)
+    }
+
+    private fun writeApkg(
+        destination: String,
+        records: List<JsonObject>,
+        validateAudio: Boolean,
+    ): String {
         val mapping = storage.mapping()
         val timestamp =
             maxOf(
@@ -109,9 +151,19 @@ class AnkiExporter(private val engine: Engine) {
                 if (filename !in media.values) {
                     val number = media.size.toString()
                     media[number] = filename
-                    storage.atomic(staging / number, bytes)
+                    val path = staging / filename
+                    storage.atomic(path, bytes)
+                    if (validateAudio) {
+                        // Legacy recordings may have an MP3 header but no stored checksum.
+                        try {
+                            engine.platform.validateAudio(path.toString())
+                        } catch (failure: Exception) {
+                            storage.checkCancelled()
+                            throw MobileError("audio", recordLabel(record) + ": " + failure.message)
+                        }
+                    }
                     names += number
-                    paths += (staging / number).toString()
+                    paths += path.toString()
                 }
                 val identity = record.text("variant_id")
                 val adopted = notes[identity]?.jsonObject

@@ -6,7 +6,10 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
-No changes yet.
+### Added
+
+- Android and iOS can share selected recordings from **Collection** as one
+  Anki `.apkg` with audio. Searching keeps the selection and its total count.
 
 ## 1.4.0 (2026-12-02)
 

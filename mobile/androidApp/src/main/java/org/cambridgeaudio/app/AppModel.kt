@@ -73,6 +73,8 @@ class AppModel(application: Application, private val state: SavedStateHandle) :
     var recordings by mutableStateOf<List<JsonObject>>(emptyList())
         private set
 
+    var ankiSelection by mutableStateOf<AnkiSelection?>(null)
+
     var translation by mutableStateOf<JsonObject?>(null)
         private set
 
@@ -572,20 +574,36 @@ class AppModel(application: Application, private val state: SavedStateHandle) :
 
     fun export(kind: String, all: Boolean, complete: (File) -> Unit) {
         val id = selected?.str("variant_id").orEmpty()
-        val ids = if (!all && id.isNotEmpty()) buildJsonArray { add(id) }.toString() else "[]"
+        if (!all && id.isEmpty()) return
+        val ids = if (all) "[]" else buildJsonArray { add(id) }.toString()
+        exportFile(kind, complete) { file ->
+            when (kind) {
+                "bundle" -> CollectionTransfer(engine).exportBundle(file.path)
+                "apkg" -> AnkiExporter(engine).exportApkg(file.path, ids)
+                else -> AnkiExporter(engine).exportTsv(file.path, ids)
+            }
+        }
+    }
+
+    fun exportSelectedApkg(complete: (File) -> Unit) {
+        val selection = ankiSelection ?: return
+        if (selection.count == 0 || busy) return
+        exportFile("apkg", complete) { file ->
+            AnkiExporter(engine).exportSelectedApkg(file.path, selection)
+        }
+    }
+
+    private fun exportFile(kind: String, complete: (File) -> Unit, write: (File) -> Unit) {
         run {
+            val flag = platform.cancellation
             val folder = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
             val file =
                 File(
                     folder,
                     "cambridge-${System.currentTimeMillis()}.${if (kind == "bundle") "cda" else if (kind == "apkg") "apkg" else "zip"}",
                 )
-            when (kind) {
-                "bundle" -> CollectionTransfer(engine).exportBundle(file.path)
-                "apkg" -> AnkiExporter(engine).exportApkg(file.path, ids)
-                else -> AnkiExporter(engine).exportTsv(file.path, ids)
-            }
-            main.post { complete(file) }
+            write(file)
+            main.post { if (!flag.get()) complete(file) }
         }
     }
 

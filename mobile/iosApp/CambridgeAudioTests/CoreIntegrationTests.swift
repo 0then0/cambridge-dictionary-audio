@@ -60,6 +60,35 @@ final class CoreIntegrationTests: XCTestCase {
       cachePath: folder.appendingPathComponent("second-cache").path, platform: platform)
     XCTAssertEqual(try fresh.audioPath(identity: id), try second.audioPath(identity: id))
   }
+  func testSelectedApkgRejectsUndecodableLegacyAudioAndAllowsCorrection() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let root = folder.appendingPathComponent("collection")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+      .appendingPathComponent("Fixtures/segment-a.mp3")
+    try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("bank.uk.mp3"))
+    try Data("ID3corrupt audio".utf8).write(to: root.appendingPathComponent("bank.us.mp3"))
+    let engine = Engine(
+      collectionPath: root.path, cachePath: folder.appendingPathComponent("cache").path,
+      platform: IOSPlatform())
+    let rows = try JSONSerialization.jsonObject(with: Data(engine.records().utf8)) as! [Document]
+    let uk = try XCTUnwrap(rows.first { $0.text("accent") == "uk" }).text("variant_id")
+    let us = try XCTUnwrap(rows.first { $0.text("accent") == "us" }).text("variant_id")
+    let exporter = AnkiExporter(engine: engine)
+    let path = folder.appendingPathComponent("selected.apkg").path
+    let empty = AnkiSelection()
+    XCTAssertThrowsError(try exporter.exportSelectedApkg(destination: path, selection: empty))
+    let both = empty.toggled(variantId: uk).toggled(variantId: us)
+    XCTAssertThrowsError(try exporter.exportSelectedApkg(destination: path, selection: both))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    let corrected = both.toggled(variantId: us)
+    XCTAssertEqual(corrected.count, 1)
+    XCTAssertTrue(corrected.includes(variantId: uk))
+    XCTAssertNoThrow(try exporter.exportSelectedApkg(destination: path, selection: corrected))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+  }
+
   func testNativePhraseAndAndroidCollectionHandoff() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

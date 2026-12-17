@@ -107,6 +107,84 @@ class ApplicationTest {
     }
 
     @Test
+    fun ankiSelectionKeepsHiddenVariantsAndDoesNotShareAfterRemoval() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val root = File(instrumentation.targetContext.filesDir, "collection").apply { mkdirs() }
+        val prefix = java.util.UUID.randomUUID().toString().take(8)
+        val bank = "$prefix-bank"
+        val bay = "$prefix-bay"
+        val files = mutableListOf<File>()
+        val audio = instrumentation.context.assets.open("segment-a.mp3").use { it.readBytes() }
+        lateinit var model: AppModel
+        var shared: File? = null
+        try {
+            for (name in listOf("$bank.uk", "$bank.us", "$bay.us")) {
+                val file = File(root, "$name.mp3")
+                assertTrue(file.createNewFile())
+                files += file
+                file.writeBytes(audio)
+            }
+            compose.activityRule.scenario.onActivity { activity ->
+                model = ViewModelProvider(activity)[AppModel::class.java]
+                model.preference("language", "en")
+                model.refresh()
+            }
+            compose.waitUntil(10000) {
+                !model.busy && model.recordings.count { it.str("word").startsWith(prefix) } == 3
+            }
+            compose.onNodeWithTag("tab1").performClick()
+            compose.onNodeWithText("Select for Anki").performScrollTo().performClick()
+            val share = compose.onNodeWithTag("shareSelectedApkg")
+            share.assertIsNotEnabled()
+            compose.runOnIdle {
+                model.exportSelectedApkg { shared = it }
+                assertFalse(model.busy)
+            }
+            val filter = compose.onNodeWithTag("collectionFilter")
+            filter.performTextReplacement(bank)
+            val uk = compose.onNode(hasText(bank) and hasText("UK"))
+            uk.performScrollTo().performClick().assertIsOn()
+            compose.onNode(hasText(bank) and hasText("US")).assertIsOff()
+            filter.performTextReplacement(bay)
+            uk.assertDoesNotExist()
+            share.assertTextEquals("Share APKG (1)")
+            val bayRow = compose.onNode(hasText(bay) and hasText("US"))
+            bayRow.performScrollTo().performClick().assertIsOn()
+            bayRow.performClick().assertIsOff()
+            share.assertTextEquals("Share APKG (1)")
+            bayRow.performClick()
+            share.assertTextEquals("Share APKG (2)").assertIsEnabled()
+            compose.onNodeWithText("Deselect missing recordings").assertDoesNotExist()
+            assertTrue(files.first().delete())
+            compose.runOnIdle { model.exportSelectedApkg { shared = it } }
+            compose.waitUntil(10000) { !model.busy }
+            compose.runOnIdle {
+                assertEquals("missing", model.error?.code)
+                assertNull(shared)
+            }
+            compose.onNodeWithText("Close").performClick()
+            filter.performTextReplacement(bank)
+            uk.performScrollTo().assertIsOn()
+            compose.onNodeWithText("Refresh").performScrollTo().performClick()
+            compose.waitUntil(10000) {
+                !model.busy &&
+                    model.recordings.none { it.str("word") == bank && it.str("accent") == "uk" }
+            }
+            share.assertTextEquals("Share APKG (2)")
+            compose.onNodeWithText("Deselect missing recordings").performScrollTo().performClick()
+            share.assertTextEquals("Share APKG (1)")
+            filter.performTextReplacement(bay)
+            bayRow.performScrollTo().assertIsOn()
+            compose.runOnIdle { model.exportSelectedApkg { shared = it } }
+            compose.waitUntil(10000) { !model.busy }
+            compose.runOnIdle { assertTrue(shared?.isFile == true) }
+        } finally {
+            shared?.delete()
+            files.forEach { it.delete() }
+        }
+    }
+
+    @Test
     fun collectionDetailsStayInCollectionAndRestoreSearchDraftAfterRotation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val collection = File(context.filesDir, "collection").apply { mkdirs() }

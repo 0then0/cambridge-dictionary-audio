@@ -8,11 +8,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -34,6 +36,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import java.io.File
 import kotlinx.serialization.json.*
+import org.cambridgeaudio.core.AnkiSelection
 import org.cambridgeaudio.core.stableId
 
 class MainActivity : ComponentActivity() {
@@ -283,7 +286,7 @@ fun MobileApp(model: AppModel, importFile: () -> Unit, share: (File) -> Unit) {
                                         }
                                     }
                                 } else
-                                    CollectionList(model) {
+                                    CollectionList(model, share, closeCollection) {
                                         if (collectionId == null)
                                             model.collectionSearchSelection =
                                                 model.captureSelection()
@@ -716,8 +719,39 @@ private fun translationTexts(result: JsonObject?): List<String> {
 }
 
 @Composable
-private fun CollectionList(model: AppModel, select: (JsonObject) -> Unit) {
+private fun CollectionList(
+    model: AppModel,
+    share: (File) -> Unit,
+    closeDetail: () -> Unit,
+    select: (JsonObject) -> Unit,
+) {
     var filter by rememberSaveable { mutableStateOf("") }
+    val selection = model.ankiSelection
+    BackHandler(enabled = selection != null) {
+        if (model.busy) model.cancel() else model.ankiSelection = null
+    }
+    if (selection != null) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = { model.ankiSelection = null }, enabled = !model.busy) {
+                Text(model.t("Cancel", "Отмена"))
+            }
+            Button(
+                onClick = { model.exportSelectedApkg(share) },
+                enabled = selection.count > 0 && !model.busy,
+                modifier = Modifier.testTag("shareSelectedApkg"),
+            ) {
+                Text(
+                    model.t(
+                        "Share APKG (${selection.count})",
+                        "Поделиться APKG (${selection.count})",
+                    )
+                )
+            }
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -728,9 +762,40 @@ private fun CollectionList(model: AppModel, select: (JsonObject) -> Unit) {
                 filter,
                 { filter = it },
                 label = { Text(model.t("Search saved entries", "Поиск в коллекции")) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("collectionFilter"),
+                singleLine = true,
             )
-            TextButton(onClick = model::refresh) { Text(model.t("Refresh", "Обновить")) }
+            FlowRow {
+                TextButton(onClick = model::refresh, enabled = !model.busy) {
+                    Text(model.t("Refresh", "Обновить"))
+                }
+                val corrected =
+                    remember(selection, model.recordings) {
+                        selection?.withoutMissing(model.recordings.map { it.str("variant_id") })
+                    }
+                if (corrected != null)
+                    TextButton(
+                        onClick = { model.ankiSelection = corrected },
+                        enabled = !model.busy,
+                    ) {
+                        Text(
+                            model.t(
+                                "Deselect missing recordings",
+                                "Снять выбор с удалённых записей",
+                            )
+                        )
+                    }
+                if (selection == null && model.recordings.isNotEmpty())
+                    TextButton(
+                        onClick = {
+                            closeDetail()
+                            model.ankiSelection = AnkiSelection()
+                        },
+                        enabled = !model.busy,
+                    ) {
+                        Text(model.t("Select for Anki", "Выбрать для Anki"))
+                    }
+            }
         }
         if (model.recordings.isEmpty())
             item {
@@ -749,16 +814,32 @@ private fun CollectionList(model: AppModel, select: (JsonObject) -> Unit) {
             },
             key = { it.str("variant_id") },
         ) { record ->
-            OutlinedCard(onClick = { select(record) }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(record.str("word"), style = MaterialTheme.typography.titleMedium)
-                    Text(record.str("definition"))
-                    Text(
-                        record.str("accent").uppercase() +
-                            if (!record.bool("media_valid"))
-                                model.t(" · needs repair", " · требуется восстановление")
-                            else ""
-                    )
+            val id = record.str("variant_id")
+            val checked = selection?.includes(id) == true
+            val action =
+                if (selection == null) Modifier.clickable { select(record) }
+                else
+                    Modifier.toggleable(checked, enabled = !model.busy, role = Role.Checkbox) {
+                        model.ankiSelection = model.ankiSelection?.toggled(id)
+                    }
+            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                Row(action.fillMaxWidth().padding(16.dp)) {
+                    if (selection != null)
+                        Checkbox(
+                            checked,
+                            onCheckedChange = null,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    Column {
+                        Text(record.str("word"), style = MaterialTheme.typography.titleMedium)
+                        Text(record.str("definition"))
+                        Text(
+                            record.str("accent").uppercase() +
+                                if (!record.bool("media_valid"))
+                                    model.t(" · needs repair", " · требуется восстановление")
+                                else ""
+                        )
+                    }
                 }
             }
         }
@@ -1025,6 +1106,11 @@ private fun ErrorCard(model: AppModel) {
                         model.t(
                             "A phrase segment has several pronunciations. Choose an unambiguous phrase.",
                             "У слова во фразе несколько произношений. Выберите однозначную фразу.",
+                        )
+                    "missing" ->
+                        model.t(
+                            "A recording is missing. Deselect it or start a new selection.",
+                            "Запись не найдена. Снимите отметку или начните выбор заново.",
                         )
                     "stale" ->
                         model.t(

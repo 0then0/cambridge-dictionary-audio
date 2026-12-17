@@ -1,3 +1,4 @@
+import CambridgeCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -477,13 +478,24 @@ private struct CollectionView: View {
   @ObservedObject var model: AppModel
   let select: (Document) -> Void
   @State private var filter = ""
+  @State private var selection: AnkiSelection?
   var body: some View {
     List {
+      if let corrected = selection?.withoutMissing(
+        availableIds: model.records.map { $0.text("variant_id") })
+      {
+        Button(model.t("Deselect missing recordings", "Снять выбор с удалённых записей")) {
+          selection = corrected
+        }.disabled(model.busy).oledRowBackground(model.pureBlack)
+      }
       if model.records.isEmpty {
         ContentUnavailableView(
           model.t("No saved entries", "Нет сохранённых записей"), systemImage: "books.vertical",
           description: Text(
             model.t("Search and save a meaning first.", "Найдите и сохраните значение.")))
+      } else if selection == nil {
+        Button(model.t("Select for Anki", "Выбрать для Anki")) { selection = AnkiSelection() }
+          .disabled(model.busy).oledRowBackground(model.pureBlack)
       }
       ForEach(
         model.records.filter {
@@ -492,29 +504,69 @@ private struct CollectionView: View {
         }.map { CollectionRow(data: $0) }
       ) { row in
         let record = row.data
+        let checked = selection?.includes(variantId: row.id) == true
         Button {
-          select(record)
+          if let current = selection {
+            selection = current.toggled(variantId: row.id)
+          } else {
+            select(record)
+          }
         } label: {
-          VStack(alignment: .leading, spacing: 6) {
-            Text(record.text("word")).font(.headline)
-            Text(record.text("definition")).foregroundStyle(.primary)
-            Text(record.text("accent").uppercased()).font(.caption)
-            if !record.flag("media_valid") {
-              Label(
-                model.t("Needs repair", "Требуется восстановление"),
-                systemImage: "exclamationmark.triangle"
-              ).font(.caption)
+          HStack {
+            if selection != nil {
+              Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                .accessibilityHidden(true)
             }
-          }.frame(minHeight: 44)
+            VStack(alignment: .leading, spacing: 6) {
+              Text(record.text("word")).font(.headline)
+              Text(record.text("definition")).foregroundStyle(.primary)
+              Text(record.text("accent").uppercased()).font(.caption)
+              if !record.flag("media_valid") {
+                Label(
+                  model.t("Needs repair", "Требуется восстановление"),
+                  systemImage: "exclamationmark.triangle"
+                ).font(.caption)
+              }
+            }.frame(minHeight: 44)
+          }
         }
+        .accessibilityAddTraits(checked ? .isSelected : [])
+        .disabled(selection != nil && model.busy)
         .oledRowBackground(model.pureBlack)
       }
     }.oledBackground(model.pureBlack)
+      .safeAreaInset(edge: .bottom) {
+        if let current = selection {
+          HStack {
+            Button(model.t("Cancel", "Отмена")) {
+              if model.busy { model.cancel() } else { selection = nil }
+            }
+            Spacer()
+            if model.busy { ProgressView() }
+            Button {
+              model.exportSelectedApkg(current)
+            } label: {
+              Label(
+                model.t("Share APKG (\(current.count))", "Поделиться APKG (\(current.count))"),
+                systemImage: "square.and.arrow.up")
+            }.disabled(current.count == 0 || model.busy)
+          }.padding().background(.bar)
+            .alert(item: $model.failure) { failure in
+              Alert(
+                title: Text(failure.message), message: Text(failure.details),
+                dismissButton: .default(Text(model.t("Dismiss", "Закрыть"))))
+            }
+        }
+      }
       .searchable(text: $filter, prompt: model.t("Search saved entries", "Поиск в коллекции"))
-      .navigationTitle(model.t("Collection", "Коллекция")).refreshable { model.refresh() }
+      .navigationTitle(model.t("Collection", "Коллекция")).refreshable {
+        if !model.busy { model.refresh() }
+      }
       .toolbar {
         Button(
-          model.t("Refresh", "Обновить"), systemImage: "arrow.clockwise", action: model.refresh)
+          model.t("Refresh", "Обновить"), systemImage: "arrow.clockwise", action: model.refresh
+        )
+        .disabled(model.busy)
       }
   }
 }

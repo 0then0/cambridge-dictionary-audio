@@ -103,6 +103,8 @@ def verify(folder, gradle):
                 ":shared:jvmTest",
                 "--tests",
                 "org.cambridgeaudio.core.CrossPlatformAcceptance",
+                "--tests",
+                "org.cambridgeaudio.core.AnkiSelectionTest",
                 "--rerun-tasks",
             ],
             env=env,
@@ -145,6 +147,27 @@ export_apkg(scan_recordings(target),root/'returned-desktop.apkg')
         report["checks"].append(
             "Kotlin bundle → Python → APKG → Anki keeps all identities and review history"
         )
+        collection.close()
+        selected_profile = folder / "selected-profile"
+        selected_profile.mkdir()
+        collection = Collection(str(selected_profile / "collection.anki2"))
+        expected = {("bank", "UK"): "segment-a.mp3", ("bay", "US"): "segment-b.mp3"}
+        first = None
+        for _ in range(2):
+            import_package("selected.apkg")
+            notes = [collection.get_note(nid) for nid in collection.find_notes("")]
+            assert len(notes) == len(collection.find_cards("")) == 2
+            assert {(note["Word"], note["Accent"]) for note in notes} == expected.keys()
+            for note in notes:
+                fixture = ROOT / "contracts/fixtures" / expected[note["Word"], note["Accent"]]
+                name = note["Audio"].removeprefix("[sound:").removesuffix("]")
+                media = selected_profile / "collection.media" / name
+                assert media.read_bytes() == fixture.read_bytes()
+            if first is None:
+                first = snapshot()
+            else:
+                assert snapshot() == first
+        report["checks"].append("two imports of selected.apkg kept two notes, cards and MP3s")
         report["passed"] = True
     finally:
         collection.close()
