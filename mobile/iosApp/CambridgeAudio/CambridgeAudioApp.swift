@@ -656,7 +656,7 @@ private struct SettingsView: View {
         }
       }.oledRowBackground(model.pureBlack)
       Section(model.t("About", "О приложении")) {
-        Text("1.4.0 (1000007) · storage 3 · bundle 1")
+        Text("1.5.0 (1000008) · storage 3 · bundle 1")
         Link(
           model.t("Repository", "Репозиторий"),
           destination: URL(string: "https://github.com/0then0/cambridge-dictionary-audio")!)

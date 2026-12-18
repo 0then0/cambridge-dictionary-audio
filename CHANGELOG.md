@@ -6,6 +6,10 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
+No changes yet.
+
+## 1.5.0 (2026-12-18)
+
 ### Added
 
 - Android and iOS can share selected recordings from **Collection** as one

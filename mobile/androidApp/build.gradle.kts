@@ -18,8 +18,8 @@ android {
         minSdk = 28
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         targetSdk = 37
-        versionCode = 1000007
-        versionName = "1.4.0"
+        versionCode = 1000008
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     val keystore = System.getenv("ANDROID_KEYSTORE")
