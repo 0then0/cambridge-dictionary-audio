@@ -238,6 +238,9 @@ MESSAGES = {
     "Filter by word or phrase": "Filtrer par mot ou expression",
     "Selected for export: {count}": "Sélectionnés pour l’export : {count}",
     "Clear selection": "Effacer la sélection",
+    "Card type (.apkg)": "Type de carte (.apkg)",
+    "Standard (word first)": "Standard (mot en premier)",
+    "Listening (audio only)": "Compréhension orale (audio seul)",
     "Anki tag (optional)": "Étiquette Anki (facultative)",
     "Use at most 64 characters for the Anki tag.": (
         "L’étiquette Anki peut contenir jusqu’à 64 caractères."

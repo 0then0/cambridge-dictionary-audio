@@ -1094,11 +1094,21 @@ class MainWindow(QMainWindow):
             self._t("Choose recordings..."),
         ]
         dialog = ChoiceDialog(self, self._t("Export to Anki"), self._t("Export"), choices)
+        card_type = ComboBox()
+        card_type.addItem(self._t("Standard (word first)"), False)
+        card_type.addItem(self._t("Listening (audio only)"), True)
+        card_label = QLabel(self._t("Card type (.apkg)"))
+        card_label.setBuddy(card_type)
+        card_row = QHBoxLayout()
+        card_row.addWidget(card_label)
+        card_row.addWidget(card_type, 1)
+        dialog.layout().insertLayout(dialog.layout().indexOf(dialog.buttons), card_row)
         dialog.setOkButtonText(self._t("Export"))
         dialog.setCancelButtonText(self._t("Cancel"))
         if dialog.exec() != ChoiceDialog.DialogCode.Accepted:
             return
         scope = dialog.textValue()
+        listening = card_type.currentData()
         directory = self.output_dir
         selected_references = None
         tag = ""
@@ -1110,7 +1120,7 @@ class MainWindow(QMainWindow):
                 self._status("No recordings selected for export.", severity="error")
                 return
 
-            file_filter = "Anki (*.apkg);;TSV (*.tsv)"
+            file_filter = "Anki (*.apkg)"
             if scope == choices[2]:
                 references = {saved.recording.id: saved.recording.reference for saved in records}
                 selection = ExportSelectionDialog(self, records, self.language)
@@ -1121,10 +1131,12 @@ class MainWindow(QMainWindow):
                 if not accepted:
                     return
                 selected_references = {identity: references[identity] for identity in selected_ids}
-                file_filter = "Anki (*.apkg)"
+            elif not listening:
+                file_filter += ";;TSV (*.tsv)"
 
+            filename = "cambridge-listening.apkg" if listening else "cambridge-anki.apkg"
             path, chosen_filter = QFileDialog.getSaveFileName(
-                self, self._t("Export to Anki"), str(directory / "cambridge-anki.apkg"), file_filter
+                self, self._t("Export to Anki"), str(directory / filename), file_filter
             )
             if not path:
                 return
@@ -1145,18 +1157,22 @@ class MainWindow(QMainWindow):
                     raise AnkiRecordingUnavailableError(
                         "Unavailable collection IDs: " + ", ".join(sorted(missing))
                     )
-            if selected_references is None and chosen_filter.startswith("TSV"):
+            if not listening and selected_references is None and chosen_filter.startswith("TSV"):
                 output = export_anki(
                     records, Path(path).with_suffix(""), language=self.translation_language
                 )
             else:
                 output = export_apkg(
-                    records, Path(path), language=self.translation_language, tag=tag
+                    records,
+                    Path(path),
+                    language=self.translation_language,
+                    tag=tag,
+                    listening=listening,
                 )
             self._status("Anki export saved: {path}", path=output)
         except (OSError, ValueError) as exc:
             self._status("Export: {error}", severity="error", error=exc)
-            if selected_references is not None and isinstance(exc, AnkiRecordingUnavailableError):
+            if isinstance(exc, AnkiRecordingUnavailableError):
                 QMessageBox.warning(
                     self,
                     self._t("Export to Anki"),

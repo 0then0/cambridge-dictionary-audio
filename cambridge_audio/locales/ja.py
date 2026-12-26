@@ -238,6 +238,9 @@ MESSAGES = {
     "Filter by word or phrase": "単語やフレーズで絞り込む",
     "Selected for export: {count}": "エクスポート対象: {count} 件",
     "Clear selection": "選択をクリア",
+    "Card type (.apkg)": "カードの種類 (.apkg)",
+    "Standard (word first)": "通常（単語を先に表示）",
+    "Listening (audio only)": "リスニング（音声のみ）",
     "Anki tag (optional)": "Anki タグ（任意）",
     "Use at most 64 characters for the Anki tag.": "Anki タグは 64 文字以内にしてください。",
     "Enter one Anki tag using only English letters, digits, hyphens or underscores.": (

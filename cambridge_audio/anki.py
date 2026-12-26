@@ -186,6 +186,8 @@ def export_anki(records, destination: Path, *, language: str = "russian") -> Pat
 MODEL_ID = 1635286301
 DECK_ID = 1635286302
 MODEL_NAME = "Cambridge Dictionary Audio"
+LISTENING_MODEL_ID = 1635286303
+LISTENING_MODEL_NAME = "Cambridge Dictionary Audio Listening"
 SOURCES = (
     "Audio, definitions and IPA: Cambridge Dictionary, https://dictionary.cambridge.org/. "
     "Cambridge content retains its owners' rights; the application's Apache-2.0 license "
@@ -217,7 +219,7 @@ def _source_disclosure(text: str) -> str:
     )
 
 
-def _model():
+def _model(*, listening: bool = False):
     import genanki
 
     class CambridgeModel(genanki.Model):
@@ -226,6 +228,26 @@ def _model():
             # Content exports must not replace a user's later template styling edits.
             model["mod"] = 1635286301
             return model
+
+    if listening:
+        return CambridgeModel(
+            LISTENING_MODEL_ID,
+            LISTENING_MODEL_NAME,
+            fields=[{"name": name, "id": 1635286600 + i} for i, name in enumerate(COLUMNS)],
+            templates=[
+                {
+                    "name": "Audio → word and meaning",
+                    "id": 1635286700,
+                    "qfmt": "{{Audio}}",
+                    "afmt": '<div class="word">{{Word}}</div><div>{{IPA}} · {{Accent}}</div>'
+                    '<hr><div class="context">{{PartOfSpeech}}</div>'
+                    "<div>{{Definition}}</div><div>{{Translation}}</div>"
+                    '<div class="source">{{Source}}</div>',
+                }
+            ],
+            css=CARD_CSS,
+            sort_field_index=1,
+        )
 
     return CambridgeModel(
         MODEL_ID,
@@ -282,6 +304,12 @@ def _read_mapping(directory):
     return data["notes"]
 
 
+def _listening_guid(record_id: str) -> str:
+    import genanki
+
+    return genanki.guid_for("cambridge-dictionary-audio-listening", record_id)
+
+
 def adopt_anki_identities(records, reference: Path, directory: Path) -> int:
     """Read an explicitly exported legacy APKG, never the user's live Anki database.
 
@@ -322,7 +350,9 @@ def adopt_anki_identities(records, reference: Path, directory: Path) -> int:
                 for guid, mid, values in connection.execute("SELECT guid, mid, flds FROM notes"):
                     columns = values.split("\x1f")
                     local_id = html.unescape(columns[0])
-                    if local_id not in selected:
+                    # A listening note shares the TSV ID and schema, but belongs to
+                    # a separate identity even if Anki renumbered its note type.
+                    if local_id not in selected or guid == _listening_guid(local_id):
                         continue
                     model = models.get(str(mid), {})
                     if (
@@ -369,7 +399,9 @@ def normalize_anki_tag(tag: str) -> str:
     return tag
 
 
-def export_apkg(records, destination: Path, *, language: str = "russian", tag: str = "") -> Path:
+def export_apkg(
+    records, destination: Path, *, language: str = "russian", tag: str = "", listening: bool = False
+) -> Path:
     """Publish a complete package atomically, with stable note identity and hashed media."""
     import hashlib
     import json
@@ -420,13 +452,13 @@ def export_apkg(records, destination: Path, *, language: str = "russian", tag: s
             states[directory] = state
         for directory, state in states.items():
             _atomic_json(directory / MAPPING_FILE, state | {"last_export": timestamp})
-    model = _model()
+    model = _model(listening=listening)
     deck = genanki.Deck(
         DECK_ID,
         MODEL_NAME,
         description='<div style="text-align:center;">' + _source_disclosure(SOURCES) + "</div>",
     )
-    seen, mappings = set(), {}
+    seen = set()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".cambridge-apkg-", dir=destination.parent) as temporary:
         staging = Path(temporary)
@@ -473,12 +505,16 @@ def export_apkg(records, destination: Path, *, language: str = "russian", tag: s
                 source,
             ]
             sources.append(source)
-            directory = record.reference.parent
-            if directory not in mappings:
-                mappings[directory] = _read_mapping(directory)
-            identity = mappings[directory].get(record.id)
+            # TSV mappings belong only to the original word-first export.
+            identity = (
+                None if listening else states[record.reference.parent]["notes"].get(record.id)
+            )
             note_model = model
-            guid = genanki.guid_for("cambridge-dictionary-audio", record.id)
+            guid = (
+                _listening_guid(record.id)
+                if listening
+                else genanki.guid_for("cambridge-dictionary-audio", record.id)
+            )
             if identity:
                 # Keep the exported legacy model exactly, including its modification time.
                 class LegacyModel(genanki.Model):

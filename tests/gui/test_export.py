@@ -11,6 +11,7 @@ pytest.importorskip("PySide6", reason="Install the gui group to run desktop test
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from cambridge_audio import anki  # noqa: E402
 from cambridge_audio.gui import app as gui  # noqa: E402
 from cambridge_audio.library import save_metadata  # noqa: E402
 from cambridge_audio.service import Recording  # noqa: E402
@@ -92,11 +93,20 @@ def _items(view):
     return [view.item(index) for index in range(view.count())]
 
 
+@pytest.mark.parametrize("listening", [False, True])
 @pytest.mark.parametrize("tag", ["", " chapter-7 "])
 def test_export_selection_keeps_distinct_meanings_across_filters(
-    window, saved_choices, monkeypatch, tmp_path, tag
+    window, saved_choices, monkeypatch, tmp_path, tag, listening
 ):
     expected = saved_choices[:3]
+
+    def choose_scope(dialog):
+        dialog.setTextValue("Choose recordings...")
+        mode = dialog.findChild(gui.ComboBox)
+        assert mode.currentText() == "Standard (word first)"
+        if listening:
+            mode.setCurrentText("Listening (audio only)")
+        return gui.ChoiceDialog.DialogCode.Accepted
 
     def select_recordings(dialog):
         dialog.filter_edit.setText(" LEAD ")
@@ -135,11 +145,13 @@ def test_export_selection_keeps_distinct_meanings_across_filters(
         assert file_filter == "Anki (*.apkg)"
         return str(destination), file_filter
 
+    monkeypatch.setattr(gui.ChoiceDialog, "exec", choose_scope)
     monkeypatch.setattr(gui.ExportSelectionDialog, "exec", select_recordings)
     monkeypatch.setattr(gui.QFileDialog, "getSaveFileName", save_package)
     window.export_collection()
 
     notes, _, cards, media, _ = inspect_package(destination, tmp_path)
+    assert {note[1] for note in notes} == {anki.LISTENING_MODEL_ID if listening else anki.MODEL_ID}
     rows = [values.split("\x1f") for _, _, values, _ in notes]
     fields = {row[0]: row[1:4] for row in rows}
     assert fields == {r.id: [r.word, r.part_of_speech, r.definition] for r in expected}
@@ -211,6 +223,34 @@ def test_empty_export_selection_cannot_open_save_dialog(window, saved_choices, m
         gui.QFileDialog, "getSaveFileName", lambda *args: pytest.fail("Empty selection exported")
     )
     window.export_collection()
+
+
+@pytest.mark.parametrize("scope", ["Selected recording", "Whole collection"])
+def test_listening_warns_if_audio_disappears_during_save(
+    window, saved_choices, monkeypatch, tmp_path, scope
+):
+    destination = tmp_path / "listening.apkg"
+    audio = window.selected_recording().path
+
+    def choose_listening(dialog):
+        dialog.setTextValue(scope)
+        dialog.findChild(gui.ComboBox).setCurrentText("Listening (audio only)")
+        return gui.ChoiceDialog.DialogCode.Accepted
+
+    def save_package(parent, title, default, file_filter):
+        assert file_filter == "Anki (*.apkg)"
+        audio.unlink()
+        return str(destination), file_filter
+
+    warnings = []
+    monkeypatch.setattr(gui.ChoiceDialog, "exec", choose_listening)
+    monkeypatch.setattr(gui.QFileDialog, "getSaveFileName", save_package)
+    monkeypatch.setattr(
+        gui.QMessageBox, "warning", lambda parent, title, text: warnings.append(text)
+    )
+    window.export_collection()
+    assert len(warnings) == 1 and "Use Refresh in the collection" in warnings[0]
+    assert not destination.exists()
 
 
 @pytest.mark.parametrize("removed", ["recording", "audio", "damaged audio", "legacy sidecar"])

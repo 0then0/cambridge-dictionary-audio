@@ -331,9 +331,22 @@ entry and MP3 URLs and the data-license notices.
 ## Export to Anki
 
 In the desktop app, open **Export to Anki** and choose **Selected recording**,
-**Whole collection** or **Choose recordings...**. To build a package from several
-recordings, filter by word or phrase and check the entries you want. Use the
-definition, part of speech and accent to distinguish entries with the same word.
+**Whole collection** or **Choose recordings...**. Under **Card type (.apkg)**,
+choose one mode for the entire package.
+
+- **Standard (word first)** is the default. The front shows the word and the
+  answer includes the pronunciation audio.
+- **Listening (audio only)** puts only Anki's audio player on the front. With
+  autoplay enabled, you hear the pronunciation when the card appears. Use the
+  play button to listen again. **Show Answer** reveals the word without playing
+  the recording a second time.
+
+Both answers show IPA, accent, part of speech, definition, the selected
+translation and a collapsed **Source** section with attribution.
+
+In **Choose recordings...**, filter by word or phrase and check the entries
+you want. Use the definition, part of speech and accent to distinguish entries
+with the same word.
 **Selected for export** shows every checked entry, including entries hidden by
 the filter. Use **Clear selection** to uncheck them all.
 
@@ -345,7 +358,8 @@ regardless of case. Leave the field blank for an untagged package.
 
 Review the selection, click **Export** and save the `.apkg`. If a selected entry
 or its audio is unavailable, use **Refresh** in the collection before trying again.
-The selected-recording and whole-collection options also offer TSV.
+In standard mode, the selected-recording and whole-collection options also offer
+TSV. CLI, TUI and mobile packages keep the standard word-first format.
 
 Import the package in Anki with **File → Import**. Export works without Anki
 running, and the package includes the note type and audio. In Anki's **Browse**
@@ -358,21 +372,28 @@ cambridge-audio --recording downloads/ENTRY.us.json --export-anki exports/select
 cambridge-audio --output-dir downloads --export-anki exports/tsv --export-format tsv
 ```
 
-The package contains one note per selected collection entry, a fixed note type,
-one card template and deduplicated MP3 media. The front shows the word. The back
-shows the chosen translation, definition, part of speech, IPA, accent and audio,
-followed by a small **Source** disclosure, closed by default, containing sources
-and data-license attribution. The disclosure is stored in the Source field.
-To update cards after changing the collection, export a new package and import
-it with note updates enabled. The deck overview uses the same closed Source
-disclosure for its description.
-The template defines light and Anki night-mode colours. Text is HTML-escaped,
-including user translations and the text inside the Source disclosure.
+### Using both modes in one deck
 
-The note type, field IDs, template ID/ordinal and note GUIDs are stable. GUIDs use
-the permanent local collection ID, not editable fields or storage paths. Reimport
-into the same Anki collection matches these identities, rather than the word or
-translation. Keep the note type's fields and single card template intact.
+1. Export the same entries twice, once in each mode. Save the two packages
+   under different names, such as `cambridge-anki.apkg` and `cambridge-listening.apkg`.
+2. Import both files into the same Anki profile. Each entry now has two notes
+   and two independently scheduled cards in **Cambridge Dictionary Audio**.
+   Each package uses one note type with one template and includes each distinct
+   MP3 once.
+3. After editing a translation in **Collection**, export just the mode you
+   want to update. Import it with **Update notes** set to **If newer**.
+   The other mode keeps its previous translation. To update both, repeat for
+   the other mode.
+
+Each mode has its own note type and GUID namespace. The templates support
+light and night mode. Text is HTML-escaped, including personal translations
+and attribution in the Source field. The deck overview also has a collapsed
+Source section.
+
+Within each mode, the note type, field IDs, template ID/ordinal and note GUIDs
+are stable. Anki matches notes by GUID on reimport. The GUID uses the permanent
+local collection ID and stays the same when you edit a translation or move the
+collection. Keep the note type's fields and single card template intact.
 Existing card scheduling and review history are retained when matching notes are
 updated; see [Anki compatibility](#anki-compatibility). Study progress and
 reverse cards are not exported.
@@ -446,11 +467,14 @@ For an explicit transition with the original nine fields and one normal card:
    ```
 
 3. Import `updated.apkg` in the original Anki profile. Use update-existing-notes
-   behaviour, and keep note types unchanged. The package uses the exported GUID
-   and original note type for each mapped ID, rather than creating a new identity.
+   behaviour, and keep note types unchanged. Standard packages use the exported
+   GUID and original note type for each mapped ID. Listening packages always
+   use their own identities.
 
-The command reports the number of mapped notes. Only exact first-field IDs are
-mapped. Duplicate IDs, incompatible schemas and conflicting prior mappings are
+The command reports the number of mapped notes. It skips listening notes by
+GUID before matching exact first-field IDs. If the reference contains only
+listening notes, no mapping is written. Duplicate TSV IDs, incompatible schemas
+and conflicting prior mappings are
 rejected before writing. Unmatched local entries remain new package notes; compare
 the mapped count with the old notes you intend to move. Store the generated
 `.anki-mapping.json` with the collection and use it for all later exports. Migration
@@ -460,6 +484,12 @@ Collections with extra fields or multiple card templates should keep using TSV.
 <a id="verified-anki-round-trip"></a>
 
 ### Anki compatibility
+
+In Anki Desktop 26.11, importing both modes into a fresh profile, reviewing
+both cards and reimporting only the listening package updated its translation
+while preserving both cards' IDs, schedules and review logs. **Update notes**
+and **Update note types** were both **If newer**. **Merge note types**, learning
+progress and deck preset imports were off.
 
 Package interoperability is checked against the Anki 26.09.3 backend using
 isolated test collections. Checks cover note/card identities, shared media,

@@ -15,6 +15,7 @@ from cambridge_audio import anki
 from cambridge_audio.anki import adopt_anki_identities, export_apkg
 from cambridge_audio.dictionary import variants
 from cambridge_audio.library import SavedRecording, scan_recordings
+from cambridge_audio.translations import TranslationOption, TranslationResult, edit_translation
 from tests.core.test_shared_audio import AUDIO, bank, save
 from tests.helpers import response
 
@@ -33,27 +34,35 @@ def inspect_package(path, tmp_path):
         return notes, models, cards, media, archive.read("SOURCES.txt").decode()
 
 
-def test_package_notes_template_sources_escaping_and_shared_media(client, tmp_path):
+@pytest.mark.parametrize("listening", [False, True])
+def test_package_notes_template_sources_escaping_and_shared_media(client, tmp_path, listening):
     client.session.get.return_value = response(AUDIO)
     for choice in variants(bank()):
         save(client, tmp_path, choice)
     records = scan_recordings(tmp_path)
     records[0] = SavedRecording(replace(records[0].recording, definition='<b>"test"</b> &\nnew'))
-    output = export_apkg(records, tmp_path / "export.apkg")
+    output = export_apkg(records, tmp_path / "export.apkg", listening=listening)
     notes, models, cards, media, sources = inspect_package(output, tmp_path)
     assert len(notes) == 2
     assert len(set(n[0] for n in notes)) == 2
     assert len(media) == 1
     assert cards == [(0,), (0,)]
-    model = models[str(anki.MODEL_ID)]
-    assert len(model["tmpls"]) == 1
-    assert "{{Word}}" in model["tmpls"][0]["qfmt"]
-    assert "{{Audio}}" not in model["tmpls"][0]["qfmt"]
-    assert "{{Translation}}" in model["tmpls"][0]["afmt"]
+    model = models[str(anki.LISTENING_MODEL_ID if listening else anki.MODEL_ID)]
+    (template,) = model["tmpls"]
+    if listening:
+        assert template["qfmt"] == "{{Audio}}"
+        assert "{{Audio}}" not in template["afmt"]
+        assert "{{FrontSide}}" not in template["afmt"]
+        for name in ("Word", "IPA", "Accent", "PartOfSpeech", "Definition"):
+            assert "{{" + name + "}}" in template["afmt"]
+    else:
+        assert "{{Word}}" in template["qfmt"]
+        assert "{{Audio}}" not in template["qfmt"]
+    assert "{{Translation}}" in template["afmt"]
     assert "nightMode" in model["css"]
     from bs4 import BeautifulSoup
 
-    answer = model["tmpls"][0]["afmt"]
+    answer = template["afmt"]
     assert answer.count("{{Source}}") == 1
     assert BeautifulSoup(answer, "html.parser").find("details") is None
     for note in notes:
@@ -73,6 +82,66 @@ def test_package_notes_template_sources_escaping_and_shared_media(client, tmp_pa
     assert "Cambridge" in sources and "CC BY-SA 4.0" in sources
     assert all("Cambridge content retains" in n[2] for n in notes)
     assert all("[sound:" + next(iter(media.values())) + "]" in n[2] for n in notes)
+
+
+def test_listening_identity_is_independent_and_survives_translation_and_move(client, tmp_path):
+    client.session.get.return_value = response(AUDIO)
+    directory = tmp_path / "collection"
+    record = save(client, directory, variants(bank())[0])
+    saved = edit_translation(SavedRecording(record), "russian", "банк")
+    standard = export_apkg([saved], tmp_path / "standard.apkg")
+    listening = export_apkg([saved], tmp_path / "listening.apkg", listening=True)
+    (word,), word_models, _, media, _ = inspect_package(standard, tmp_path)
+    (audio,), audio_models, _, audio_media, _ = inspect_package(listening, tmp_path)
+    assert word[0] == genanki.guid_for("cambridge-dictionary-audio", record.id)
+    assert audio[0] == genanki.guid_for("cambridge-dictionary-audio-listening", record.id)
+    assert word[0] != audio[0] and word[1] != audio[1]
+    assert word[2] == audio[2] and media == audio_media
+    original = word_models[str(word[1])]
+    model = audio_models[str(audio[1])]
+    assert model["name"] != original["name"]
+    assert model["did"] == original["did"] == anki.DECK_ID
+    assert model["css"] == original["css"]
+    assert [f["name"] for f in model["flds"]] == list(anki.COLUMNS)
+    assert [f["id"] for f in model["flds"]] == list(range(1635286600, 1635286609))
+    assert model["tmpls"][0]["id"] == 1635286700
+
+    moved = directory.rename(tmp_path / "moved")
+    (saved,) = scan_recordings(moved)
+    changed = edit_translation(saved, "russian", "<банк> & деньги")
+    updated = export_apkg([changed], tmp_path / "updated.apkg", listening=True)
+    (new,), models, _, _, _ = inspect_package(updated, tmp_path)
+    assert new[:2] == audio[:2]
+    assert models == audio_models
+    assert new[2].split("\x1f")[4] == "&lt;банк&gt; &amp; деньги"
+
+
+def test_listening_requires_selected_translation_and_valid_audio(client, tmp_path, monkeypatch):
+    client.session.get.return_value = response(AUDIO)
+    record = save(client, tmp_path, variants(bank())[0])
+    result = TranslationResult(
+        "russian",
+        record.sense_id,
+        "Cambridge",
+        (TranslationOption("1", ("банк",)), TranslationOption("2", ("берег",))),
+    )
+    saved = SavedRecording(record, translation_cache=(result,))
+    output = tmp_path / "listening.apkg"
+    with pytest.raises(ValueError, match="Choose a translation"):
+        export_apkg([saved], output, listening=True)
+    assert not output.exists()
+    chosen = replace(saved, translation_cache=(replace(result, selected_id="1"),))
+    export_apkg([chosen], output, listening=True)
+    notes, *_ = inspect_package(output, tmp_path)
+    assert notes[0][2].split("\x1f")[4] == "банк"
+    before = output.read_bytes()
+    record.path.unlink()
+    write = Mock()
+    monkeypatch.setattr(genanki.Package, "write_to_file", write)
+    with pytest.raises(anki.AnkiRecordingUnavailableError):
+        export_apkg([chosen], output, listening=True)
+    write.assert_not_called()
+    assert output.read_bytes() == before
 
 
 def test_guids_model_and_template_ids_survive_content_and_media_edits(client, tmp_path):
@@ -112,7 +181,7 @@ def test_failed_package_write_preserves_previous_export(client, tmp_path, monkey
     assert personal.read_bytes() == b"personal"
 
 
-def legacy_reference(path: Path, record, *, duplicate=False, extra=False):
+def legacy_reference(path: Path, record, *, duplicate=False, extra=False, with_listening=False):
     model = anki._model()
     model.model_id = 1700000000
     model.name = "My original TSV type"
@@ -122,15 +191,39 @@ def legacy_reference(path: Path, record, *, duplicate=False, extra=False):
     for guid in ["oldGuid001", "oldGuid002"] if duplicate else ["oldGuid001"]:
         fields = [record.id, record.word] + [""] * (len(model.fields) - 2)
         deck.add_note(genanki.Note(model=model, fields=fields, guid=guid))
+    if with_listening:
+        audio_fields = [record.id, record.word, "", "", "", "", "", "[sound:bank.mp3]", ""]
+        deck.add_note(
+            genanki.Note(
+                model=anki._model(listening=True),
+                fields=audio_fields,
+                guid=genanki.guid_for("cambridge-dictionary-audio-listening", record.id),
+            )
+        )
     genanki.Package(deck).write_to_file(str(path))
 
 
-def test_explicit_tsv_transition_preserves_original_guid_and_note_type(client, tmp_path):
+def test_listening_package_cannot_replace_standard_identity_via_tsv_migration(client, tmp_path):
+    client.session.get.return_value = response(AUDIO)
+    record = save(client, tmp_path, variants(bank())[0])
+    records = [SavedRecording(record)]
+    listening = export_apkg(records, tmp_path / "listening.apkg", listening=True)
+    mapping = tmp_path / anki.MAPPING_FILE
+    before = mapping.read_bytes()
+    with pytest.raises(ValueError, match="No TSV IDs match"):
+        adopt_anki_identities(records, listening, tmp_path)
+    assert mapping.read_bytes() == before
+
+
+@pytest.mark.parametrize("with_listening", [False, True])
+def test_explicit_tsv_transition_preserves_original_guid_and_note_type(
+    client, tmp_path, with_listening
+):
     client.session.get.return_value = response(AUDIO)
     record = save(client, tmp_path, variants(bank())[0])
     records = [SavedRecording(record)]
     reference = tmp_path / "from-anki.apkg"
-    legacy_reference(reference, record)
+    legacy_reference(reference, record, with_listening=with_listening)
     before = reference.read_bytes()
     for _ in range(2):
         assert adopt_anki_identities(records, reference, tmp_path) == 1
@@ -139,6 +232,12 @@ def test_explicit_tsv_transition_preserves_original_guid_and_note_type(client, t
     assert notes[0][:2] == ("oldGuid001", 1700000000)
     assert notes[0][3].split() == ["chapter-7"]
     assert models["1700000000"]["name"] == "My original TSV type"
+    listening = export_apkg(records, tmp_path / "listening.apkg", listening=True)
+    notes, *_ = inspect_package(listening, tmp_path)
+    assert notes[0][:2] == (
+        genanki.guid_for("cambridge-dictionary-audio-listening", record.id),
+        anki.LISTENING_MODEL_ID,
+    )
     assert reference.read_bytes() == before
 
 

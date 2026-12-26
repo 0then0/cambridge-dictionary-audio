@@ -6,7 +6,11 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
-No changes yet.
+### Added
+
+- Desktop **Export to Anki** can create listening cards with only pronunciation
+  audio on the front. Export the same recordings in both modes to study and
+  update them independently in one deck. Word-first cards remain the default.
 
 ## 1.5.0 (2026-12-18)
 

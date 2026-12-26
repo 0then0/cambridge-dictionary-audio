@@ -435,6 +435,9 @@ RUSSIAN.update(
         "Filter by word or phrase": "Фильтр по слову или фразе",
         "Selected for export: {count}": "Выбрано для экспорта: {count}",
         "Clear selection": "Снять все отметки",
+        "Card type (.apkg)": "Тип карточек (.apkg)",
+        "Standard (word first)": "Обычные (сначала слово)",
+        "Listening (audio only)": "Аудирование (только звук)",
         "Anki tag (optional)": "Тег Anki (необязательно)",
         "Use at most 64 characters for the Anki tag.": "Тег Anki может содержать до 64 символов.",
         "Enter one Anki tag using only English letters, digits, hyphens or underscores.": (
