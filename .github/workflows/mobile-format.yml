@@ -2,6 +2,10 @@ name: Mobile formatting
 
 on:
   workflow_call:
+    inputs:
+      language:
+        type: string
+        default: both
   workflow_dispatch:
 
 permissions:
@@ -13,10 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, language: kotlin }
-          - { os: macos-26, language: swift }
-    runs-on: ${{ matrix.os }}
+        language: ${{ fromJSON(inputs.language == 'swift' && '["swift"]' || inputs.language == 'kotlin' && '["kotlin"]' || '["kotlin","swift"]') }}
+    runs-on: ${{ matrix.language == 'swift' && 'macos-26' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.3.0
@@ -34,7 +36,12 @@ jobs:
       - name: Cache pinned formatters
         uses: actions/cache@v6.1.0
         with:
-          path: build/format-tools
+          # Only restore the verified archives, pinned resolution and executable.
+          path: |
+            build/format-tools/*.jar
+            build/format-tools/*.tar.gz
+            build/format-tools/swift-format-*/Package.resolved
+            build/format-tools/swift-format-*/swift-format
           key: mobile-format-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mobile/formatters.json', 'mobile/swift-format.resolved', 'scripts/format_mobile.py', '.github/workflows/mobile-format.yml') }}
       - name: Check source formatting without writes
         run: uv run --no-project python scripts/format_mobile.py check --language ${{ matrix.language }}
@@ -42,5 +49,4 @@ jobs:
         if: matrix.language == 'kotlin'
         run: uv run --no-project python scripts/mobile_contracts.py --check
       - name: Verify generated interface catalogues separately
-        if: matrix.language == 'kotlin'
         run: uv run --no-project python scripts/mobile_locales.py --check

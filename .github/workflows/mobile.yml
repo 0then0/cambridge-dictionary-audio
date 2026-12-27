@@ -1,63 +1,34 @@
 name: Mobile checks and artifacts
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'mobile/**'
-      - 'contracts/**'
-      - 'scripts/*mobile*'
-      - 'packaging/ffmpeg-sources.json'
-      - 'cambridge_audio/anki.py'
-      - 'cambridge_audio/bundle.py'
-      - 'cambridge_audio/library.py'
-      - 'cambridge_audio/dictionary.py'
-      - 'cambridge_audio/translations.py'
-      - 'tests/core/test_mobile_contract.py'
-      - 'tests/core/test_mobile_locales.py'
-      - '.github/workflows/mobile*.yml'
-      - '.github/workflows/release.yml'
-      - '.editorconfig'
-      - 'LICENSE'
-      - 'LICENSE-MIT'
-      - 'NOTICE'
-      - '!**/*.md'
-  pull_request:
-    paths:
-      - 'mobile/**'
-      - 'contracts/**'
-      - 'scripts/*mobile*'
-      - 'packaging/ffmpeg-sources.json'
-      - 'cambridge_audio/anki.py'
-      - 'cambridge_audio/bundle.py'
-      - 'cambridge_audio/library.py'
-      - 'cambridge_audio/dictionary.py'
-      - 'cambridge_audio/translations.py'
-      - 'tests/core/test_mobile_contract.py'
-      - 'tests/core/test_mobile_locales.py'
-      - '.github/workflows/mobile*.yml'
-      - '.github/workflows/release.yml'
-      - '.editorconfig'
-      - 'LICENSE'
-      - 'LICENSE-MIT'
-      - 'NOTICE'
-      - '!**/*.md'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      android:
+        type: boolean
+        default: true
+      ios:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: mobile-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) }}
-
 jobs:
-  format:
+  kotlin:
+    if: github.event_name == 'workflow_dispatch' || inputs.android
     uses: ./.github/workflows/mobile-format.yml
+    with:
+      language: kotlin
+
+  swift:
+    if: github.event_name == 'workflow_dispatch' || inputs.ios
+    uses: ./.github/workflows/mobile-format.yml
+    with:
+      language: swift
 
   android:
-    needs: format
+    needs: kotlin
     runs-on: ubuntu-latest
     env:
       JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
@@ -67,6 +38,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle.kts
+            mobile/gradle.properties
+            mobile/gradle/wrapper/gradle-wrapper.properties
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -111,7 +87,7 @@ jobs:
           if-no-files-found: error
 
   ios:
-    needs: format
+    needs: swift
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
@@ -129,6 +105,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle.kts
+            mobile/gradle.properties
+            mobile/gradle/wrapper/gradle-wrapper.properties
       - run: brew install pkgconf
       - name: Build and test native iPhone application
         working-directory: mobile/iosApp

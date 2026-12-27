@@ -84,8 +84,8 @@ Run the following from the repository root:
 uv lock --check
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked pytest
-uv run --locked --group gui pytest
+uv run --locked pytest --ignore=tests/gui
+uv run --locked --group gui pytest tests/gui
 ```
 
 Use `uv run --locked ruff format .` to apply Python formatting. `.editorconfig`
@@ -95,9 +95,18 @@ audio integration test needs both `ffmpeg` and `ffprobe` and otherwise reports a
 skip. It does not change normal application playback requirements.
 
 The [Checks workflow](https://github.com/0then0/cambridge-dictionary-audio/actions/workflows/checks.yml)
-covers all supported Python versions on Linux and Python 3.11/3.15 on Windows and
-macOS. Desktop suites additionally cover Python 3.12 on Linux. Extension and
-package-integrity jobs run in the same workflow.
+selects jobs from changed paths. Python changes run CLI and desktop tests
+separately. Linux covers Python 3.11–3.15 for the CLI and 3.11, 3.12 and 3.15
+for Qt. Windows covers 3.11 and 3.15, and macOS covers 3.15. Ruff runs once
+on Linux. Extension changes run the browser checks on all three platforms.
+Documentation-only changes need only the selection job.
+
+New pushes to `main` and updates to a pull request cancel superseded runs.
+On `main`, the diff starts at the last successful push so a cancelled run's
+changes are still tested. An unavailable base selects all suites.
+Run **Checks** manually for the full matrix, including macOS Python 3.11,
+the extension and both mobile platforms. The same matrix runs every Monday
+at 03:17 UTC and gates GitHub and PyPI publication in **Release**.
 
 Keep tests independent of live dictionary services. When changing asynchronous
 interfaces, wait for observable state rather than assuming one event-loop pause
@@ -124,11 +133,10 @@ terminal and extension layouts: German and French are the longest, Japanese the 
 Mobile applications have their own Gradle and Xcode toolchains. See
 [mobile build instructions](docs/mobile/install.md) for pinned versions and
 [mobile testing](docs/mobile/readiness.md) for native and compatibility checks.
-Full mobile CI runs for relevant changes on `main` and pull requests: mobile
-sources, shared contracts, transfer/Anki compatibility, native source manifests,
-licenses and mobile/release workflows. Documentation-only and unrelated desktop
-changes do not start native builds. New branch/PR commits cancel superseded mobile
-checks. Manual runs remain available, and Release always calls the mobile workflow.
+Checks calls the mobile workflow for the affected platform. Shared mobile
+code and contracts select both platforms. Python-only changes use the Python
+compatibility tests and generated contract checks without native builds.
+The standalone mobile workflow remains available for manual builds.
 
 The shared generated Anki contract is checked with:
 

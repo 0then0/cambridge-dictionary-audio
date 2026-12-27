@@ -7,11 +7,18 @@ permissions:
   contents: read
 
 jobs:
-  format:
+  kotlin:
     uses: ./.github/workflows/mobile-format.yml
+    with:
+      language: kotlin
+
+  swift:
+    uses: ./.github/workflows/mobile-format.yml
+    with:
+      language: swift
 
   android:
-    needs: format
+    needs: kotlin
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: mobile-signing
@@ -55,7 +62,7 @@ jobs:
           if-no-files-found: error
 
   ios:
-    needs: format
+    needs: swift
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-26
     environment: mobile-signing

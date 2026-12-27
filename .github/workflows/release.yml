@@ -32,9 +32,6 @@ jobs:
       - run: uv sync --locked --group release
       - id: version
         run: uv run --locked --group release python scripts/release.py validate
-      - run: uv run --locked --group release ruff check .
-      - run: uv run --locked --group release ruff format --check .
-      - run: uv run --locked --group release pytest
       - run: uv build --out-dir dist/python
       - run: uv run --locked --group release python scripts/release.py verify-python dist/python
       - run: uv run --locked --group release twine check --strict dist/python/*
@@ -125,37 +122,16 @@ jobs:
           path: dist/installers/*
           if-no-files-found: error
 
-  extension:
-    name: Browser extension archives
-    needs: python
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: extension
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: extension/package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm run package
-      - name: Validate Firefox manifest and code
-        env:
-          NO_UPDATE_NOTIFIER: '1'
-        run: npm exec --yes --package web-ext@10.7.0 -- web-ext lint --source-dir dist/firefox --warnings-as-errors
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: browser-extensions
-          path: extension/dist/*.zip
-          if-no-files-found: error
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+      actions: read
 
   publish-pypi:
     name: Publish CLI to PyPI (manual opt-in)
     if: github.event_name == 'workflow_dispatch' && inputs.publish_pypi && startsWith(github.ref, 'refs/tags/v')
-    needs: [python, desktop, extension, mobile]
+    needs: [python, desktop, checks]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -171,12 +147,9 @@ jobs:
         with:
           attestations: true
 
-  mobile:
-    uses: ./.github/workflows/mobile.yml
-
   github-release:
     name: Publish GitHub release
-    needs: [python, desktop, extension, mobile]
+    needs: [python, desktop, checks]
     runs-on: ubuntu-latest
     permissions:
       contents: write

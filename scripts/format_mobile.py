@@ -59,13 +59,14 @@ def swift_formatter():
     tool = CONFIG["swift-format"]
     archive = download(tool, f"swift-format-{tool['version']}.tar.gz")
     package = TOOLS / f"swift-format-{tool['version']}"
-    if not package.exists():
-        with tarfile.open(archive) as source:
-            source.extractall(TOOLS, filter="data")
     lock = MOBILE / "swift-format.resolved"
     resolved = package / "Package.resolved"
-    binary = package / ".build/release/swift-format"
+    binary = package / "swift-format"
     if not binary.exists() or not resolved.exists() or resolved.read_bytes() != lock.read_bytes():
+        if not (package / "Package.swift").is_file():
+            with tarfile.open(archive) as source:
+                source.extractall(TOOLS, filter="data")
+        binary.unlink(missing_ok=True)
         shutil.copyfile(lock, resolved)
         env = os.environ.copy()
         env["CLANG_MODULE_CACHE_PATH"] = str(TOOLS / "clang-cache")
@@ -98,6 +99,8 @@ def swift_formatter():
             env=env,
             check=True,
         )
+        # SwiftPM's release directory is a symlink. Cache a standalone executable.
+        shutil.copy2(package / ".build/release/swift-format", binary)
     version = subprocess.check_output([str(binary), "--version"], text=True).strip()
     if version != tool["version"]:
         raise ValueError(f"Expected swift-format {tool['version']}, got {version}")

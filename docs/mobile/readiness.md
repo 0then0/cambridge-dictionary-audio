@@ -4,11 +4,15 @@ The mobile test suites cover the shared Kotlin core, native audio and storage
 adapters, and platform interfaces. Use them alongside the Python compatibility
 fixtures when changing collection storage, translations or Anki export.
 
-The [Mobile checks and artifacts workflow](https://github.com/0then0/cambridge-dictionary-audio/actions/workflows/mobile.yml)
-runs for mobile-related changes on `main` and pull requests, and can be started
-manually. Documentation-only changes do not trigger native builds. Release builds
-always include this workflow. It checks formatting before building Android
-and iOS, runs emulator/simulator tests, and uploads packaged artifacts.
+The [Checks workflow](https://github.com/0then0/cambridge-dictionary-audio/actions/workflows/checks.yml)
+selects Android or iOS for platform-specific changes. Shared mobile code and
+contract changes run both. Android waits for Kotlin formatting, and iOS waits
+for Swift formatting. Each platform runs emulator or simulator tests and uploads
+its artifacts to the calling workflow. Documentation-only changes skip builds.
+
+Manual and scheduled Checks runs and Release always include both platforms.
+For both mobile builds alone, run [Mobile checks and artifacts](https://github.com/0then0/cambridge-dictionary-audio/actions/workflows/mobile.yml)
+manually.
 [Build instructions](install.md) describe the required toolchains and signing.
 
 ## Shared core and compatibility

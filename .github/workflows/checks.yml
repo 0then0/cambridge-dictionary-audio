@@ -1,26 +1,72 @@
 name: Checks
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**'] # Release calls this workflow for version tags.
+  pull_request:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
+  plan:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.select.outputs.python }}
+      check: ${{ steps.select.outputs.check }}
+      gui: ${{ steps.select.outputs.gui }}
+      extension: ${{ steps.select.outputs.extension }}
+      android: ${{ steps.select.outputs.android }}
+      ios: ${{ steps.select.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Include untested changes from superseded main runs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs"
+          base=$(gh api "$runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty') || base=''
+          echo "LAST_GREEN=$base" >> "$GITHUB_ENV"
+      - id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            push:refs/heads/main) base="$LAST_GREEN" ;;
+            push:refs/heads/*)
+              base="$BASE"
+              if [[ "$base" =~ ^0+$ ]]; then
+                base=$(git merge-base origin/main HEAD) || base=''
+              fi ;;
+            pull_request:*) base="$BASE" ;;
+            *) base=--full ;;
+          esac
+          python3 scripts/ci_changes.py "$base" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
   check:
+    needs: plan
+    if: needs.plan.outputs.python == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        include:
-          - {os: macos-latest, python: "3.11"}
-          - {os: macos-latest, python: "3.15"}
-          - {os: windows-latest, python: "3.11"}
-          - {os: windows-latest, python: "3.15"}
+        include: ${{ fromJSON(needs.plan.outputs.check) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -34,20 +80,24 @@ jobs:
         run: |
           uv sync --locked --no-binary-package pyyaml --reinstall-package pyyaml
           uv run --locked python -c "import yaml; assert not yaml.__with_libyaml__"
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
+      - name: Lint, formatting and mobile contracts
+        if: runner.os == 'Linux' && matrix.python == '3.15'
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked python scripts/mobile_contracts.py --check
+          uv run --locked python scripts/mobile_locales.py --check
       - name: Verify the CLI environment does not require Qt
         run: uv run --locked python -c "import importlib.util; assert importlib.util.find_spec('PySide6') is None"
-      - run: uv run --locked pytest
+      - run: uv run --locked pytest --ignore=tests/gui
 
   gui:
+    needs: plan
+    if: needs.plan.outputs.python == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.11", "3.15"]
-        include:
-          - {os: ubuntu-latest, python: "3.12"}
+        include: ${{ fromJSON(needs.plan.outputs.gui) }}
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
@@ -61,9 +111,19 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libopengl0 libpulse0 libxkbcommon0
       - run: uv sync --locked --group gui
-      - run: uv run --locked --group gui pytest
+      - run: uv run --locked --group gui pytest tests/gui
+
+  mobile:
+    needs: plan
+    if: needs.plan.outputs.android == 'true' || needs.plan.outputs.ios == 'true'
+    uses: ./.github/workflows/mobile.yml
+    with:
+      android: ${{ needs.plan.outputs.android == 'true' }}
+      ios: ${{ needs.plan.outputs.ios == 'true' }}
 
   extension:
+    needs: plan
+    if: needs.plan.outputs.extension == 'true'
     name: Browser extension (${{ matrix.os }})
     strategy:
       fail-fast: false
