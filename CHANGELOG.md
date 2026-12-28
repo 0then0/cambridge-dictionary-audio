@@ -6,6 +6,10 @@ the corresponding application releases or source history.
 
 ## Unreleased
 
+No changes yet.
+
+## 1.6.0 (2026-12-28)
+
 ### Added
 
 - Desktop **Export to Anki** can create listening cards with only pronunciation
